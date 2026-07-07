@@ -155,6 +155,16 @@ export default function Inspector() {
         <label className="flex items-center gap-2 text-sm text-slate-700">
           <input
             type="checkbox"
+            checked={!!task.done}
+            onChange={(e) => updateTask(task.id, { done: e.target.checked })}
+            className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-400"
+          />
+          Завершена
+        </label>
+
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
             checked={!!task.milestone}
             onChange={(e) =>
               updateTask(task.id, {

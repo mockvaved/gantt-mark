@@ -8,6 +8,7 @@ export interface Task {
   end: string; // YYYY-MM-DD
   parentId?: string | null;
   milestone?: boolean;
+  done?: boolean;
   collapsed?: boolean;
   rollup?: Rollup;
   assignee?: string;

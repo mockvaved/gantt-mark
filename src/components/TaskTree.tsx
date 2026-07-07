@@ -20,6 +20,7 @@ export default function TaskTree({
     addSubtask,
     deleteTask,
     toggleCollapse,
+    updateTask,
     assigneeFilter,
   } = useGantt();
 
@@ -100,6 +101,15 @@ export default function TaskTree({
                 <span className="mr-1 w-4 flex-shrink-0" />
               )}
 
+              <input
+                type="checkbox"
+                checked={!!task.done}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => updateTask(task.id, { done: e.target.checked })}
+                title="Отметить как завершённую"
+                className="mr-1.5 h-3.5 w-3.5 flex-shrink-0 rounded border-slate-300 text-emerald-600 focus:ring-emerald-400"
+              />
+
               <span
                 className={`mr-1.5 flex-shrink-0 ${task.milestone ? 'text-amber-500' : 'text-indigo-400'}`}
               >
@@ -107,7 +117,13 @@ export default function TaskTree({
               </span>
 
               <span
-                className={`flex-1 truncate ${isSelected ? 'font-semibold text-slate-800' : 'text-slate-700'}`}
+                className={`flex-1 truncate ${
+                  task.done
+                    ? 'text-slate-400 line-through'
+                    : isSelected
+                      ? 'font-semibold text-slate-800'
+                      : 'text-slate-700'
+                }`}
               >
                 {task.title}
               </span>

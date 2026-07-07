@@ -340,12 +340,18 @@ export default function GanttChart({
             if (task.milestone) {
               const cx = xFor(r.start) + dayWidth / 2;
               const size = 16;
-              const color = isCritical ? '#f43f5e' : task.stream ? colorForName(task.stream) : '#fbbf24';
+              const color = task.done
+                ? '#22c55e'
+                : isCritical
+                  ? '#f43f5e'
+                  : task.stream
+                    ? colorForName(task.stream)
+                    : '#fbbf24';
               return (
                 <div
                   key={task.id}
                   onMouseDown={(e) => handleBarMouseDown(e, task, true)}
-                  className={`absolute cursor-pointer rounded-sm ${isSelected ? 'ring-2 ring-indigo-500' : ''}`}
+                  className={`absolute cursor-pointer rounded-sm ${isSelected ? 'ring-2 ring-indigo-500' : ''} ${task.done ? 'opacity-70' : ''}`}
                   style={{
                     left: cx - size / 2,
                     top: y + ROW_HEIGHT / 2 - size / 2,
@@ -354,7 +360,7 @@ export default function GanttChart({
                     transform: 'rotate(45deg)',
                     background: color,
                   }}
-                  title={`${task.title} — ${r.start}${task.stream ? ' · ' + task.stream : ''}`}
+                  title={`${task.title} — ${r.start}${task.stream ? ' · ' + task.stream : ''}${task.done ? ' · завершено' : ''}`}
                 />
               );
             }
@@ -363,13 +369,15 @@ export default function GanttChart({
             const x2 = xFor(addDays(r.end, 1));
             const isSummary = row.hasChildren;
             const width = Math.max(x2 - x1, 6);
-            const barColor = isCritical
-              ? '#f43f5e'
-              : task.stream
-                ? colorForName(task.stream)
-                : isSummary
-                  ? '#475569'
-                  : '#6366f1';
+            const barColor = task.done
+              ? '#22c55e'
+              : isCritical
+                ? '#f43f5e'
+                : task.stream
+                  ? colorForName(task.stream)
+                  : isSummary
+                    ? '#475569'
+                    : '#6366f1';
 
             return (
               <div
@@ -377,7 +385,7 @@ export default function GanttChart({
                 onMouseDown={(e) => handleBarMouseDown(e, task, canDragMove)}
                 className={`absolute flex items-center overflow-hidden rounded-md text-xs font-medium text-white shadow-sm select-none ${
                   canDragMove ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-                } ${isSelected ? 'ring-2 ring-indigo-500 ring-offset-1' : ''}`}
+                } ${isSelected ? 'ring-2 ring-indigo-500 ring-offset-1' : ''} ${task.done ? 'opacity-70' : ''}`}
                 style={{
                   left: x1,
                   width,
@@ -385,7 +393,7 @@ export default function GanttChart({
                   height: isSummary ? 14 : ROW_HEIGHT - 14,
                   background: barColor,
                 }}
-                title={`${task.title}: ${r.start} → ${r.end}${task.stream ? ' · ' + task.stream : ''}`}
+                title={`${task.title}: ${r.start} → ${r.end}${task.stream ? ' · ' + task.stream : ''}${task.done ? ' · завершено' : ''}`}
               >
                 {canDragMove && (
                   <>
@@ -399,7 +407,12 @@ export default function GanttChart({
                     />
                   </>
                 )}
-                {!isSummary && <span className="truncate px-2">{task.title}</span>}
+                {!isSummary && (
+                  <span className={`truncate px-2 ${task.done ? 'line-through' : ''}`}>
+                    {task.done ? '✓ ' : ''}
+                    {task.title}
+                  </span>
+                )}
               </div>
             );
           })}
