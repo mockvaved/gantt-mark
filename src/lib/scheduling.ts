@@ -1,5 +1,5 @@
 import type { Task, Dependency } from '../types';
-import { diffDays } from './dateUtils';
+import { addDays, diffDays } from './dateUtils';
 
 export interface Range {
   start: string;
@@ -60,9 +60,42 @@ export function computeEffectiveRanges(tasks: Task[]): Map<string, Range> {
 }
 
 /**
+ * Marks a task (and, transitively, its ancestors) as "done" when appropriate:
+ * a leaf is done when its own `done` flag is set; a parent with children is
+ * done only when every child is done. Returns the set of done task ids.
+ */
+export function computeDoneSet(tasks: Task[]): Set<string> {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const children = buildChildrenMap(tasks);
+  const done = new Set<string>();
+  const visiting = new Set<string>();
+
+  function resolve(id: string): boolean {
+    if (done.has(id)) return true;
+    const task = byId.get(id);
+    if (!task) return false;
+    if (visiting.has(id)) return !!task.done; // guard against parentId cycles
+    visiting.add(id);
+
+    const kids = children.get(id) ?? [];
+    const isDone =
+      kids.length > 0 ? kids.every((k) => resolve(k.id)) : !!task.done;
+
+    visiting.delete(id);
+    if (isDone) done.add(id);
+    return isDone;
+  }
+
+  for (const t of tasks) resolve(t.id);
+  return done;
+}
+
+/**
  * Simplified critical-path method supporting FS/SS/FF/SF dependency types.
- * Returns the set of task ids with zero slack. Returns an empty set if the
- * dependency graph contains a cycle.
+ * Returns the set of *leaf* task ids that lie on the longest dependency chain
+ * (zero slack and connected to the dependency graph). Isolated tasks and
+ * summary (parent) tasks are excluded, so the highlight reflects a real chain.
+ * Returns an empty set if the dependency graph contains a cycle.
  */
 export function computeCriticalPath(
   tasks: Task[],
@@ -71,6 +104,7 @@ export function computeCriticalPath(
 ): Set<string> {
   if (tasks.length === 0) return new Set();
   const byId = new Map(tasks.map((t) => [t.id, t]));
+  const children = buildChildrenMap(tasks);
   const duration = (id: string) => {
     const r = ranges.get(id)!;
     return diffDays(r.start, r.end);
@@ -85,6 +119,10 @@ export function computeCriticalPath(
     if (!incoming.has(d.to)) incoming.set(d.to, []);
     incoming.get(d.to)!.push(d);
   }
+
+  // Only tasks that actually participate in a dependency form the "chain".
+  const inGraph = new Set<string>([...outgoing.keys(), ...incoming.keys()]);
+  if (inGraph.size === 0) return new Set();
 
   const indeg = new Map<string, number>();
   for (const t of tasks) indeg.set(t.id, (incoming.get(t.id) ?? []).length);
@@ -120,7 +158,9 @@ export function computeCriticalPath(
   const EE = new Map<string, number>();
   for (const id of order) EE.set(id, ES.get(id)! + duration(id));
 
-  const projectEnd = Math.max(...order.map((id) => EE.get(id)!));
+  // Anchor the project end to the connected dependency graph only, so an
+  // unrelated late task cannot inflate the horizon and hide the real chain.
+  const projectEnd = Math.max(...order.filter((id) => inGraph.has(id)).map((id) => EE.get(id)!));
 
   const LE = new Map<string, number>();
   const LS = new Map<string, number>();
@@ -146,7 +186,108 @@ export function computeCriticalPath(
 
   const critical = new Set<string>();
   for (const id of order) {
-    if (LS.get(id)! - ES.get(id)! <= 0) critical.add(id);
+    const isLeaf = (children.get(id) ?? []).length === 0;
+    if (inGraph.has(id) && isLeaf && LS.get(id)! - ES.get(id)! <= 0) critical.add(id);
   }
   return critical;
 }
+
+/** Whether adding `from → to` would close a loop in the dependency graph. */
+export function wouldCreateCycle(deps: Dependency[], from: string, to: string): boolean {
+  if (from === to) return true;
+  const outgoing = new Map<string, string[]>();
+  for (const d of deps) {
+    if (!outgoing.has(d.from)) outgoing.set(d.from, []);
+    outgoing.get(d.from)!.push(d.to);
+  }
+  // A cycle appears if `from` is already reachable from `to`.
+  const stack = [to];
+  const seen = new Set<string>();
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (id === from) return true;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    stack.push(...(outgoing.get(id) ?? []));
+  }
+  return false;
+}
+
+/**
+ * How many days the successor has to move so the dependency holds
+ * (positive = later, 0 = already satisfied). Ends are inclusive, so a
+ * finish-to-start successor starts the day after its predecessor ends —
+ * unless either side is a milestone, which is an instant.
+ */
+export function dependencyShift(dep: Dependency, tasks: Map<string, Task>, ranges: Map<string, Range>): number {
+  const pred = ranges.get(dep.from);
+  const succ = ranges.get(dep.to);
+  if (!pred || !succ) return 0;
+  let target: string;
+  let actual: string;
+  if (dep.type === 'FS') {
+    const instant = tasks.get(dep.from)?.milestone || tasks.get(dep.to)?.milestone;
+    target = instant ? pred.end : addDays(pred.end, 1);
+    actual = succ.start;
+  } else if (dep.type === 'SS') {
+    target = pred.start;
+    actual = succ.start;
+  } else if (dep.type === 'FF') {
+    target = pred.end;
+    actual = succ.end;
+  } else {
+    target = pred.start;
+    actual = succ.end;
+  }
+  return Math.max(0, diffDays(actual, target));
+}
+
+export interface Progress {
+  done: number;
+  total: number;
+}
+
+/** For every task with children: how many of its leaf descendants are done. */
+export function computeProgress(tasks: Task[], doneSet: Set<string>): Map<string, Progress> {
+  const children = buildChildrenMap(tasks);
+  const memo = new Map<string, Progress>();
+  const visiting = new Set<string>();
+
+  function resolve(id: string): Progress {
+    const cached = memo.get(id);
+    if (cached) return cached;
+    const kids = children.get(id) ?? [];
+    if (kids.length === 0 || visiting.has(id)) {
+      return { done: doneSet.has(id) ? 1 : 0, total: 1 };
+    }
+    visiting.add(id);
+    const p = { done: 0, total: 0 };
+    for (const k of kids) {
+      const kp = resolve(k.id);
+      p.done += kp.done;
+      p.total += kp.total;
+    }
+    visiting.delete(id);
+    memo.set(id, p);
+    return p;
+  }
+
+  for (const t of tasks) resolve(t.id);
+  return memo;
+}
+
+export type TaskStatus = 'done' | 'overdue' | 'active' | 'planned';
+
+export function taskStatus(range: Range, isDone: boolean, today: string): TaskStatus {
+  if (isDone) return 'done';
+  if (range.end < today) return 'overdue';
+  if (range.start > today) return 'planned';
+  return 'active';
+}
+
+export const STATUS_LABELS: Record<TaskStatus, string> = {
+  done: 'Завершена',
+  overdue: 'Просрочена',
+  active: 'В работе',
+  planned: 'Запланирована',
+};

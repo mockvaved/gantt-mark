@@ -1,5 +1,5 @@
 export const ROW_HEIGHT = 40;
-export const TREE_WIDTH = 320;
+export const TREE_WIDTH = 340;
 export const HEADER_HEIGHT = 56; // sprint row + day row
 export const SPRINT_ROW_HEIGHT = 26;
 export const DAY_ROW_HEIGHT = 30;

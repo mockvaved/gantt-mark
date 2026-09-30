@@ -1,32 +1,56 @@
-# React + TypeScript + Vite
+# МАРК: диаграмма Ганта
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Редактор плана в браузере: дерево задач, диаграмма Ганта по спринтам и дашборд загрузки команд и людей. Данные хранятся в `localStorage`, проект можно сохранить в `.json` и экспортировать в PlantUML.
 
-Currently, two official plugins are available:
+## Запуск
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # проверка типов + production-сборка
+npm run lint     # oxlint
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Возможности
+
+- **Дерево задач** (левая панель): кнопки «Задача», «Подзадача» и «Веха» в шапке. Строки перетаскиваются: верхняя четверть строки ставит задачу перед целью, нижняя после, середина вкладывает внутрь. Двойной клик переименовывает, правый клик открывает контекстное меню.
+- **Диаграмма**:
+  - бары перетаскиваются и растягиваются; перетаскивание группы двигает её вместе с подзадачами;
+  - клик или протягивание по пустой строке внизу создаёт задачу;
+  - `Ctrl/⌘ + колесо` меняет масштаб, кнопка «Сегодня» прокручивает к текущему дню.
+- **Связи** FS / SS / FF / SF:
+  - цикл связей создать нельзя;
+  - нарушенная связь рисуется красным пунктиром, а «Сдвинуть преемника» чинит её за один клик;
+  - клик по стрелке открывает меню связи.
+- **Исполнитель**: у задачи либо один человек, либо одна или несколько команд (переключатель «Человек | Команда»). Выбор из списка применяется сразу.
+- **Дашборд**: открытые задачи по спринтам, сгруппированные по командам и людям, с отметкой просрочки. Клик по задаче открывает её на диаграмме.
+- **История**: Undo/Redo для всех изменений. Одно перетаскивание или непрерывный ввод названия отменяется за один шаг.
+- **Фильтры**: по человеку, по команде, «Скрыть закрытые». Новые задачи наследуют активный фильтр исполнителя.
+
+## Горячие клавиши
+
+| Клавиша | Действие |
+|---|---|
+| `Enter` / `Shift+Enter` | задача ниже / подзадача |
+| `F2` | переименовать |
+| `Space` | отметить завершённой |
+| `Tab` / `Shift+Tab` | вложить / вынести |
+| `⌘/Ctrl + ↑↓` | переместить среди соседей |
+| `↑ ↓ ← →` | навигация, свернуть / развернуть |
+| `⌘/Ctrl + D` | дублировать |
+| `Delete` | удалить (с отменой в уведомлении) |
+| `⌘/Ctrl + Z`, `⌘/Ctrl + Shift + Z` | отменить / повторить |
+| `⌘/Ctrl + S` | сохранить проект в файл |
+| `T`, `D`, `?` | к сегодня, дашборд, список клавиш |
+
+Буквенные сочетания работают и в русской раскладке.
+
+## Устройство
+
+- `src/store/`: состояние. `reducer.ts` содержит чистый reducer и историю undo/redo; `GanttContext.tsx` содержит провайдер и все операции; `useGantt.ts` содержит контекст и тип API.
+- `src/lib/`: чистая логика без React:
+  - `tree.ts`: операции над деревом (перемещение, вложение, дублирование);
+  - `scheduling.ts`: эффективные сроки, критический путь, проверка связей, прогресс;
+  - `dashboard.ts`: раскладка задач по спринтам;
+  - `projectFile.ts`: валидация и сохранение проекта.
+- `src/components/ui/`: общие примитивы (Button, Menu, Combobox, Segmented, Switch).

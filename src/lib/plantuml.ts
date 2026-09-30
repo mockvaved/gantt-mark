@@ -50,6 +50,9 @@ export function exportToPlantUML(tasks: Task[], dependencies: Dependency[]): str
     if (task.assignee) {
       lines.push(`' ответственный: ${esc(task.assignee)}`);
     }
+    if (task.teams && task.teams.length > 0) {
+      lines.push(`' команды: ${esc(task.teams.join(', '))}`);
+    }
     if (task.stream) {
       lines.push(`' стрим: ${esc(task.stream)}`);
     }

@@ -12,6 +12,7 @@ export interface Task {
   collapsed?: boolean;
   rollup?: Rollup;
   assignee?: string;
+  teams?: string[];
   comment?: string;
   stream?: string;
 }
