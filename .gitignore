@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+/public/gantt-mark.code-workspace
+
+# Local agent settings and generated knowledge graph
+/.claude/
+/.codex/
+/graphify-out/
