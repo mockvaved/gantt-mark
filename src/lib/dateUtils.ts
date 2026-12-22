@@ -28,7 +28,7 @@ export function isWeekend(s: string): boolean {
   return day === 0 || day === 6;
 }
 
-const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
 export function formatShort(s: string): string {
   const d = parseISO(s);

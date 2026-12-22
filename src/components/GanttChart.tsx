@@ -3,8 +3,9 @@ import { ArrowRightLeft, Trash, WandSparkles } from 'lucide-react';
 import { useGantt } from '../store/useGantt';
 import { computeCriticalPath, dependencyShift } from '../lib/scheduling';
 import { collectDescendants } from '../lib/tree';
-import { addDays, diffDays, formatShort, formatDayNum, isWeekend, parseISO } from '../lib/dateUtils';
-import { sprintsInRange, sprintNumberForDate, sprintStart, sprintEnd, SPRINT_LENGTH } from '../lib/sprints';
+import { addDays, diffDays, formatShort, formatDayNum, parseISO } from '../lib/dateUtils';
+import { sprintsInRange, sprintNumberForDate, sprintStart, sprintEnd, winterBreak } from '../lib/sprints';
+import { calendarDay } from '../lib/workCalendar';
 import { ROW_HEIGHT, SPRINT_ROW_HEIGHT, DAY_ROW_HEIGHT, MIN_DAY_WIDTH, MAX_DAY_WIDTH, colorForName } from '../lib/layout';
 import { newId } from '../lib/id';
 import type { DepType, Task } from '../types';
@@ -87,7 +88,7 @@ export default function GanttChart({
   const dayWidth = state.dayWidth;
 
   // The timeline always covers every task and today, padded by a sprint on both sides.
-  const { timelineStart, totalDays } = useMemo(() => {
+  const { timelineStart, timelineEnd, totalDays } = useMemo(() => {
     let min = today;
     let max = today;
     for (const r of ranges.values()) {
@@ -96,21 +97,20 @@ export default function GanttChart({
     }
     const start = sprintStart(sprintNumberForDate(min) - 1);
     const end = sprintEnd(sprintNumberForDate(max) + 1);
-    return { timelineStart: start, totalDays: diffDays(start, end) + 1 };
+    return { timelineStart: start, timelineEnd: end, totalDays: diffDays(start, end) + 1 };
   }, [ranges, today]);
 
   const totalWidth = totalDays * dayWidth;
   const bodyHeight = (rows.length + 1) * ROW_HEIGHT;
 
   const days = useMemo(
-    () => Array.from({ length: totalDays }, (_, i) => addDays(timelineStart, i)),
+    () => Array.from({ length: totalDays }, (_, i) => calendarDay(addDays(timelineStart, i))),
     [totalDays, timelineStart],
   );
   const sprints = useMemo(
-    () => sprintsInRange(timelineStart, addDays(timelineStart, totalDays - 1)),
-    [timelineStart, totalDays],
+    () => sprintsInRange(timelineStart, timelineEnd),
+    [timelineStart, timelineEnd],
   );
-  const currentSprint = sprintNumberForDate(today);
 
   const live = useRef({ dayWidth, timelineStart });
   live.current = { dayWidth, timelineStart };
@@ -478,22 +478,33 @@ export default function GanttChart({
       <div style={{ width: totalWidth, minWidth: '100%' }}>
         {/* --- sticky timeline header --- */}
         <div className="sticky top-0 z-20 border-b border-slate-200 bg-white" style={{ width: totalWidth }}>
-          <div className="flex" style={{ height: SPRINT_ROW_HEIGHT }}>
+          <div className="relative bg-slate-100" style={{ height: SPRINT_ROW_HEIGHT }}>
+            {timelineStart <= winterBreak.start && timelineEnd >= winterBreak.end && (
+              <div
+                className="absolute inset-y-0 flex items-center justify-center text-[11px] text-slate-500"
+                style={{ left: xFor(winterBreak.start), width: (diffDays(winterBreak.start, winterBreak.end) + 1) * dayWidth }}
+              >
+                Каникулы
+              </div>
+            )}
             {sprints.map((s) => {
-              const isCurrent = s.n === currentSprint;
+              const isCurrent = s.start <= today && today <= s.end;
+              const width = (diffDays(s.start, s.end) + 1) * dayWidth;
+              const dates = `${formatShort(s.start)} – ${formatShort(s.end)}`;
               return (
                 <div
-                  key={s.n}
-                  className={`flex flex-shrink-0 items-center gap-1.5 overflow-hidden border-r border-b border-slate-200 px-2 text-[11px] whitespace-nowrap ${
+                  key={s.start}
+                  title={`Спринт ${s.n} · ${dates}`}
+                  className={`absolute inset-y-0 flex items-center gap-1.5 overflow-hidden border-r border-b border-slate-200 px-2 text-[11px] whitespace-nowrap ${
                     isCurrent ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-50 text-slate-500'
                   }`}
-                  style={{ width: SPRINT_LENGTH * dayWidth }}
+                  style={{ left: xFor(s.start), width }}
                 >
-                  <span className="font-semibold">Спринт {s.n}</span>
-                  <span className={isCurrent ? 'text-indigo-400' : 'text-slate-400'}>
-                    {formatShort(s.start)} – {formatShort(s.end)}
-                  </span>
-                  {isCurrent && (
+                  <span className="font-semibold">{width >= 90 && 'Спринт '}{s.n}</span>
+                  {width >= 190 && (
+                    <span className={isCurrent ? 'text-indigo-400' : 'text-slate-400'}>{dates}</span>
+                  )}
+                  {isCurrent && width >= 240 && (
                     <span className="rounded-full bg-indigo-600 px-1.5 text-[10px] font-semibold text-white">сейчас</span>
                   )}
                 </div>
@@ -501,9 +512,8 @@ export default function GanttChart({
             })}
           </div>
           <div className="flex" style={{ height: DAY_ROW_HEIGHT }}>
-            {days.map((iso) => {
+            {days.map(({ iso, dayOff, title }) => {
               const isToday = iso === today;
-              const weekend = isWeekend(iso);
               const isMonday = parseISO(iso).getUTCDay() === 1;
               const show = isToday || !sparseDays || isMonday;
               return (
@@ -511,9 +521,9 @@ export default function GanttChart({
                   key={iso}
                   className={`flex flex-shrink-0 items-center justify-center text-[11px] tabular-nums ${
                     isMonday ? 'border-l border-slate-200' : ''
-                  } ${weekend ? 'bg-slate-50/80 text-slate-300' : 'text-slate-500'}`}
+                  } ${dayOff ? 'bg-slate-50/80 text-slate-300' : 'text-slate-500'}`}
                   style={{ width: dayWidth }}
-                  title={formatShort(iso)}
+                  title={title}
                 >
                   {show &&
                     (isToday ? (
@@ -532,8 +542,8 @@ export default function GanttChart({
         {/* --- body --- */}
         <div className="relative" style={{ width: totalWidth, height: bodyHeight }}>
           <div className="pointer-events-none absolute inset-0">
-            {days.map((iso, i) =>
-              isWeekend(iso) ? (
+            {days.map(({ iso, dayOff }, i) =>
+              dayOff ? (
                 <div
                   key={iso}
                   className="absolute top-0 bottom-0 bg-slate-50/80"
@@ -542,7 +552,7 @@ export default function GanttChart({
               ) : null,
             )}
             {sprints.map((s) => (
-              <div key={s.n} className="absolute top-0 bottom-0 w-px bg-slate-200" style={{ left: xFor(s.start) }} />
+              <div key={s.start} className="absolute top-0 bottom-0 w-px bg-slate-200" style={{ left: xFor(s.start) }} />
             ))}
           </div>
 
