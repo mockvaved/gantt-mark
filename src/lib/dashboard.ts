@@ -1,6 +1,6 @@
 import type { Task } from '../types';
 import type { Range } from './scheduling';
-import { sprintStart, sprintEnd } from './sprints';
+import { sprintPeriods, type SprintInfo } from './sprints';
 
 export type BoardMode = 'all' | 'teams' | 'people';
 export type OwnerKind = 'team' | 'person' | 'none';
@@ -21,8 +21,7 @@ export interface BoardGroup {
 
 export interface BoardColumn {
   n: number;
-  start: string;
-  end: string;
+  periods: SprintInfo[];
   isCurrent: boolean;
   groups: BoardGroup[];
   total: number;
@@ -50,8 +49,7 @@ export function buildSprintBoard(
   const parentIds = new Set(tasks.map((t) => t.parentId).filter((p): p is string => !!p));
 
   return sprintNumbers.map((n) => {
-    const sStart = sprintStart(n);
-    const sEnd = sprintEnd(n);
+    const periods = sprintPeriods(n);
     const groups = new Map<string, BoardGroup>();
     const counted = new Set<string>();
     let overdue = 0;
@@ -69,7 +67,7 @@ export function buildSprintBoard(
     for (const task of tasks) {
       if (doneSet.has(task.id)) continue;
       const range = ranges.get(task.id);
-      if (!range || range.start > sEnd || range.end < sStart) continue;
+      if (!range || !periods.some((p) => range.start <= p.end && range.end >= p.start)) continue;
 
       const hasChildren = parentIds.has(task.id);
       const entry: BoardEntry = {
@@ -96,9 +94,8 @@ export function buildSprintBoard(
 
     return {
       n,
-      start: sStart,
-      end: sEnd,
-      isCurrent: n === currentSprint,
+      periods,
+      isCurrent: n === currentSprint && periods.some((p) => p.start <= today && today <= p.end),
       groups: sorted,
       total: counted.size,
       overdue,

@@ -20,7 +20,7 @@ import {
 import { useGantt } from '../store/useGantt';
 import { dependencyShift, taskStatus, STATUS_LABELS, type TaskStatus } from '../lib/scheduling';
 import { collectAssignees, collectTeams, collectStreams } from '../lib/people';
-import { sprintNumberForDate } from '../lib/sprints';
+import { sprintsInRange } from '../lib/sprints';
 import { addDays, diffDays, formatShort } from '../lib/dateUtils';
 import { colorForName } from '../lib/layout';
 import { MOD, SHIFT } from '../lib/platform';
@@ -268,9 +268,11 @@ export default function Inspector() {
   const status = taskStatus(effective, isDone, today);
   const prog = progress.get(id);
 
-  const startSprint = sprintNumberForDate(effective.start);
-  const endSprint = sprintNumberForDate(effective.end);
-  const sprintLabel = startSprint === endSprint ? `Спринт ${startSprint}` : `Спринты ${startSprint}–${endSprint}`;
+  const periods = sprintsInRange(effective.start, effective.end);
+  const startSprint = periods[0]?.n;
+  const endSprint = periods.at(-1)?.n;
+  const sprintLabel = !periods.length ? 'Каникулы'
+    : startSprint === endSprint ? `Спринт ${startSprint}` : `Спринты ${startSprint}–${endSprint}`;
   const duration = diffDays(effective.start, effective.end) + 1;
 
   const byId = new Map(state.tasks.map((t) => [t.id, t]));

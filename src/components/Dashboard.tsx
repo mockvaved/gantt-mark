@@ -83,7 +83,7 @@ function SprintColumn({ col, onOpen }: { col: BoardColumn; onOpen: (id: string) 
             )}
           </div>
           <div className="text-xs text-slate-400">
-            {formatShort(col.start)} – {formatShort(col.end)}
+            {col.periods.map((p) => `${formatShort(p.start)} – ${formatShort(p.end)}`).join(' · ')}
           </div>
         </div>
         <div className="flex flex-col items-end text-[11px] text-slate-500">
